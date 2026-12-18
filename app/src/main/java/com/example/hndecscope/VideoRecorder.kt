@@ -13,6 +13,7 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.SystemClock
+import android.util.Log
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -26,6 +27,10 @@ class VideoRecorder(
     private val height: Int = 512,
     private val fps: Int = 15,
 ) {
+    private companion object {
+        const val TAG = "VideoRecorder"
+    }
+
     private val lock = Any()
 
     private var codec: MediaCodec? = null
@@ -83,6 +88,7 @@ class VideoRecorder(
             active = true
             true
         } catch (e: Exception) {
+            Log.e(TAG, "start failed", e)
             releaseInternal()
             active = false
             false
@@ -127,12 +133,13 @@ class VideoRecorder(
 
                 if (colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) {
                     val image = enc.getInputImage(inIndex) ?: run {
+                        Log.w(TAG, "getInputImage returned null")
                         enc.queueInputBuffer(inIndex, 0, 0, ptsUs, 0)
                         drainEncoder(false)
                         return false
                     }
                     fillImage(image)
-                    enc.queueInputBuffer(inIndex, 0, 0, ptsUs, 0)
+                    enc.queueInputBuffer(inIndex, 0, width * height * 3 / 2, ptsUs, 0)
                 } else {
                     val buffer = enc.getInputBuffer(inIndex) ?: return false
                     fillByteBuffer(buffer)
@@ -144,6 +151,7 @@ class VideoRecorder(
                 frameCount++
                 true
             } catch (e: Exception) {
+                Log.w(TAG, "addFrame failed", e)
                 false
             }
         }

@@ -19,14 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -37,7 +38,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -52,19 +52,24 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.hndecscope.ui.theme.HndGray
-import com.example.hndecscope.ui.theme.HndPink
-import com.example.hndecscope.ui.theme.HndPinkDark
-import com.example.hndecscope.ui.theme.HndSurface
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+enum class HndConnectionState {
+    SEARCHING,
+    CONNECTED,
+    DISCONNECTED,
+}
 
 data class HndUiState(
     val frame: Bitmap? = null,
     val angleDeg: Float = 0f,
     val status: String = "Looking for the camera's WiFi ...",
+    val connection: HndConnectionState = HndConnectionState.SEARCHING,
     val rotationOffsetDeg: Float = 90f,
     val mirror: Boolean = false,
     val zoom: Float = 1f,
@@ -75,36 +80,19 @@ data class HndUiState(
 @Composable
 fun HndScreen(
     state: HndUiState,
-    onBack: () -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onRotate: () -> Unit,
     onMirror: () -> Unit,
     onZoom: () -> Unit,
     onSnapshot: () -> Unit,
     onRecord: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = Color.White,
-        contentColor = Color.Black,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(text = "HND", color = Color.Black, fontSize = 20.sp) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color(0xFF333333),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.White,
-                    titleContentColor = Color.Black,
-                    navigationIconContentColor = Color(0xFF333333),
-                ),
-            )
-        },
+        containerColor = colors.background,
+        contentColor = colors.onBackground,
     ) { innerPadding ->
         val recordingStartedAt = state.recordingStartedAt
         val elapsedSeconds by produceState(initialValue = 0L, recordingStartedAt) {
@@ -114,84 +102,101 @@ fun HndScreen(
             }
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (state.recording) {
-                    Text(
-                        text = "● REC " + formatDuration(elapsedSeconds),
-                        color = HndPink,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = 56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.recording) {
+                        Text(
+                            text = "● REC " + formatDuration(elapsedSeconds),
+                            color = colors.error,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else if (state.frame == null) {
+                        Text(
+                            text = state.status,
+                            color = colors.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CameraCircle(
+                        state = state,
+                        modifier = Modifier.fillMaxWidth(0.92f),
                     )
-                } else if (state.frame == null) {
-                    Text(
-                        text = state.status,
-                        color = HndGray,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp)
+                        .padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ControlButton(
+                        icon = Icons.Filled.Sync,
+                        label = "Rotate ${state.rotationOffsetDeg.roundToInt()}°",
+                        onClick = onRotate,
+                    )
+                    ControlButton(
+                        icon = Icons.Filled.Flip,
+                        label = "Mirror",
+                        active = state.mirror,
+                        onClick = onMirror,
+                    )
+                    ControlButton(
+                        icon = Icons.Filled.FilterCenterFocus,
+                        label = "Zoom ${state.zoom.roundToInt()}x",
+                        active = state.zoom > 1f,
+                        onClick = onZoom,
+                    )
+                    ControlButton(
+                        icon = Icons.Filled.PhotoCamera,
+                        label = "Snapshot",
+                        onClick = onSnapshot,
+                    )
+                    ControlButton(
+                        icon = if (state.recording) Icons.Filled.Stop else Icons.Filled.Videocam,
+                        label = if (state.recording) "Stop" else "Record",
+                        active = state.recording,
+                        onClick = onRecord,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CameraCircle(
-                    state = state,
-                    modifier = Modifier.fillMaxWidth(0.74f),
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Row(
+            IconButton(
+                onClick = onToggleTheme,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .padding(bottom = 18.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.Top,
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 4.dp),
             ) {
-                ControlButton(
-                    icon = Icons.Filled.Sync,
-                    label = "Rotate",
-                    onClick = onRotate,
-                )
-                ControlButton(
-                    icon = Icons.Filled.Flip,
-                    label = "Mirror",
-                    active = state.mirror,
-                    onClick = onMirror,
-                )
-                ControlButton(
-                    icon = Icons.Filled.FilterCenterFocus,
-                    label = "Zoom",
-                    active = state.zoom > 1f,
-                    onClick = onZoom,
-                )
-                ControlButton(
-                    icon = Icons.Filled.PhotoCamera,
-                    label = "Snapshot",
-                    onClick = onSnapshot,
-                )
-                ControlButton(
-                    icon = if (state.recording) Icons.Filled.Stop else Icons.Filled.Videocam,
-                    label = if (state.recording) "Stop" else "Record",
-                    active = state.recording,
-                    onClick = onRecord,
+                Icon(
+                    imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    contentDescription = if (isDarkTheme) "Switch to light mode" else "Switch to dark mode",
+                    tint = colors.onBackground,
                 )
             }
         }
@@ -203,6 +208,7 @@ private fun CameraCircle(
     state: HndUiState,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     val bitmap = state.frame
     val imageBitmap: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
 
@@ -210,7 +216,7 @@ private fun CameraCircle(
         modifier = modifier
             .aspectRatio(1f)
             .clip(CircleShape)
-            .background(if (imageBitmap == null) HndSurface else Color.Black),
+            .background(if (imageBitmap == null) colors.surfaceVariant else Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (imageBitmap != null) {
@@ -231,17 +237,32 @@ private fun CameraCircle(
                     )
                 }
             }
+        } else if (state.connection == HndConnectionState.DISCONNECTED) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Filled.VideocamOff,
+                    contentDescription = "Camera disconnected",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(42.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Camera disconnected",
+                    color = colors.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+            }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(34.dp),
-                    color = HndPink,
+                    color = colors.primary,
                     strokeWidth = 3.dp,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Waiting for camera",
-                    color = HndGray,
+                    color = colors.onSurfaceVariant,
                     fontSize = 12.sp,
                 )
             }
@@ -256,14 +277,15 @@ private fun ControlButton(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         FilledIconButton(
             onClick = onClick,
             modifier = Modifier.size(54.dp),
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (active) HndPinkDark else HndPink,
-                contentColor = Color.White,
+                containerColor = if (active) colors.tertiary else colors.primary,
+                contentColor = if (active) colors.onTertiary else colors.onPrimary,
             ),
         ) {
             Icon(
@@ -275,7 +297,7 @@ private fun ControlButton(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
-            color = Color(0xFF111111),
+            color = colors.onBackground,
             fontSize = 11.sp,
             maxLines = 1,
             softWrap = false,

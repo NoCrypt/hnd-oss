@@ -1,5 +1,6 @@
 package com.example.hndecscope
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
@@ -12,6 +13,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +24,7 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private var uiState by mutableStateOf(HndUiState())
+    private var darkTheme by mutableStateOf(false)
 
     private var client: Ne3Client? = null
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -33,11 +36,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val prefs = getSharedPreferences("hnd_prefs", MODE_PRIVATE)
+        darkTheme = prefs.getBoolean(
+            "dark_mode",
+            resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES,
+        )
+
         setContent {
-            HndTheme {
+            HndTheme(darkTheme = darkTheme) {
                 HndScreen(
                     state = uiState,
-                    onBack = { finish() },
+                    isDarkTheme = darkTheme,
+                    onToggleTheme = {
+                        darkTheme = !darkTheme
+                        prefs.edit().putBoolean("dark_mode", darkTheme).apply()
+                    },
                     onRotate = {
                         rotationOffsetDeg = (rotationOffsetDeg + 90f) % 360f
                         uiState = uiState.copy(rotationOffsetDeg = rotationOffsetDeg)
@@ -70,6 +86,12 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         stopRecording(notify = false)
         stopClient()
+        uiState = uiState.copy(
+            frame = null,
+            angleDeg = 0f,
+            connection = HndConnectionState.SEARCHING,
+            status = "Looking for the camera's WiFi ...",
+        )
         callback?.let {
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         }
@@ -87,25 +109,39 @@ class MainActivity : ComponentActivity() {
                 val onCamera = lp.linkAddresses.any {
                     it.address.hostAddress?.startsWith("192.168.169.") == true
                 }
-                if (onCamera) {
-                    if (client == null) startClient(network)
-                } else {
-                    stopClient()
-                    setStatus("Connect to the camera's WiFi (hndec-...) in Settings first")
+                runOnUiThread {
+                    if (onCamera) {
+                        if (client == null) startClient(network)
+                    } else {
+                        handleDisconnected("Connect to the camera's WiFi (hndec-...) in Settings first")
+                    }
                 }
             }
 
             override fun onLost(network: Network) {
-                stopClient()
-                setStatus("WiFi lost")
+                runOnUiThread {
+                    handleDisconnected("WiFi lost")
+                }
             }
         }
         callback = cb
         cm.requestNetwork(request, cb)
-        setStatus("Looking for the camera's WiFi ...")
+        uiState = uiState.copy(
+            frame = null,
+            angleDeg = 0f,
+            connection = HndConnectionState.SEARCHING,
+            status = "Looking for the camera's WiFi ...",
+        )
     }
 
     private fun startClient(network: Network) {
+        if (client != null) return
+        uiState = uiState.copy(
+            frame = null,
+            angleDeg = 0f,
+            connection = HndConnectionState.SEARCHING,
+            status = "Connecting to camera ...",
+        )
         client = Ne3Client(network, ::onFrame, ::setStatus).also { it.start() }
     }
 
@@ -114,9 +150,28 @@ class MainActivity : ComponentActivity() {
         client = null
     }
 
+    /** Main thread only. Drops the stale frame, stops any recording and shows disconnected state. */
+    private fun handleDisconnected(status: String) {
+        stopRecording(notify = true)
+        stopClient()
+        uiState = uiState.copy(
+            frame = null,
+            angleDeg = 0f,
+            connection = HndConnectionState.DISCONNECTED,
+            status = status,
+        )
+    }
+
     private fun setStatus(s: String) {
+        val disconnected = s.startsWith("Connection lost") ||
+            s.startsWith("Error:") ||
+            s.startsWith("Socket error:")
         runOnUiThread {
-            uiState = uiState.copy(status = s)
+            if (disconnected) {
+                handleDisconnected(s)
+            } else {
+                uiState = uiState.copy(status = s)
+            }
         }
     }
 
@@ -131,6 +186,7 @@ class MainActivity : ComponentActivity() {
             uiState = uiState.copy(
                 frame = bmp,
                 angleDeg = angle,
+                connection = HndConnectionState.CONNECTED,
                 status = "${bmp.width}x${bmp.height}  tilt ${"%.0f".format(angle)}°",
             )
         }
@@ -181,6 +237,10 @@ class MainActivity : ComponentActivity() {
     private fun toggleRecording() {
         if (uiState.recording) {
             stopRecording(notify = true)
+            return
+        }
+        if (uiState.frame == null) {
+            Toast.makeText(this, "No camera frame to record", Toast.LENGTH_SHORT).show()
             return
         }
         val rec = VideoRecorder(applicationContext)
