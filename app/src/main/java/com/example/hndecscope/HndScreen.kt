@@ -1,0 +1,290 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.example.hndecscope
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FilterCenterFocus
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.hndecscope.ui.theme.HndGray
+import com.example.hndecscope.ui.theme.HndPink
+import com.example.hndecscope.ui.theme.HndPinkDark
+import com.example.hndecscope.ui.theme.HndSurface
+import kotlinx.coroutines.delay
+
+data class HndUiState(
+    val frame: Bitmap? = null,
+    val angleDeg: Float = 0f,
+    val status: String = "Looking for the camera's WiFi ...",
+    val rotationOffsetDeg: Float = 90f,
+    val mirror: Boolean = false,
+    val zoom: Float = 1f,
+    val recording: Boolean = false,
+    val recordingStartedAt: Long? = null,
+)
+
+@Composable
+fun HndScreen(
+    state: HndUiState,
+    onBack: () -> Unit,
+    onRotate: () -> Unit,
+    onMirror: () -> Unit,
+    onZoom: () -> Unit,
+    onSnapshot: () -> Unit,
+    onRecord: () -> Unit,
+) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.White,
+        contentColor = Color.Black,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(text = "HND", color = Color.Black, fontSize = 20.sp) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color(0xFF333333),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.White,
+                    titleContentColor = Color.Black,
+                    navigationIconContentColor = Color(0xFF333333),
+                ),
+            )
+        },
+    ) { innerPadding ->
+        val recordingStartedAt = state.recordingStartedAt
+        val elapsedSeconds by produceState(initialValue = 0L, recordingStartedAt) {
+            while (recordingStartedAt != null) {
+                value = ((SystemClock.elapsedRealtime() - recordingStartedAt).coerceAtLeast(0)) / 1000
+                delay(250)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state.recording) {
+                    Text(
+                        text = "● REC " + formatDuration(elapsedSeconds),
+                        color = HndPink,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                } else if (state.frame == null) {
+                    Text(
+                        text = state.status,
+                        color = HndGray,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CameraCircle(
+                    state = state,
+                    modifier = Modifier.fillMaxWidth(0.74f),
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 18.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Top,
+            ) {
+                ControlButton(
+                    icon = Icons.Filled.Sync,
+                    label = "Rotate",
+                    onClick = onRotate,
+                )
+                ControlButton(
+                    icon = Icons.Filled.Flip,
+                    label = "Mirror",
+                    active = state.mirror,
+                    onClick = onMirror,
+                )
+                ControlButton(
+                    icon = Icons.Filled.FilterCenterFocus,
+                    label = "Zoom",
+                    active = state.zoom > 1f,
+                    onClick = onZoom,
+                )
+                ControlButton(
+                    icon = Icons.Filled.PhotoCamera,
+                    label = "Snapshot",
+                    onClick = onSnapshot,
+                )
+                ControlButton(
+                    icon = if (state.recording) Icons.Filled.Stop else Icons.Filled.Videocam,
+                    label = if (state.recording) "Stop" else "Record",
+                    active = state.recording,
+                    onClick = onRecord,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraCircle(
+    state: HndUiState,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = state.frame
+    val imageBitmap: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(CircleShape)
+            .background(if (imageBitmap == null) HndSurface else Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imageBitmap != null) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val rotation = state.angleDeg + state.rotationOffsetDeg
+                val side = size.minDimension
+                val baseScale = side / minOf(imageBitmap.width, imageBitmap.height).toFloat() * state.zoom
+                val scaleX = if (state.mirror) -baseScale else baseScale
+                withTransform({
+                    translate(size.width / 2f, size.height / 2f)
+                    rotate(rotation, pivot = Offset.Zero)
+                    scale(scaleX, baseScale, pivot = Offset.Zero)
+                    translate(-imageBitmap.width / 2f, -imageBitmap.height / 2f)
+                }) {
+                    drawImage(
+                        image = imageBitmap,
+                        filterQuality = FilterQuality.High,
+                    )
+                }
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(34.dp),
+                    color = HndPink,
+                    strokeWidth = 3.dp,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Waiting for camera",
+                    color = HndGray,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlButton(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(54.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = if (active) HndPinkDark else HndPink,
+                contentColor = Color.White,
+            ),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(25.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = Color(0xFF111111),
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+private fun formatDuration(seconds: Long): String {
+    val mins = seconds / 60
+    val secs = seconds % 60
+    return "%02d:%02d".format(mins, secs)
+}

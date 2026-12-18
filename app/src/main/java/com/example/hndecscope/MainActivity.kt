@@ -1,81 +1,64 @@
 package com.example.hndecscope
 
-import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
-import android.graphics.Matrix
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Bundle
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.hndecscope.ui.theme.HndTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/**
- * Minimal test UI. Join the camera's WiFi (hndec-xxxx) in system settings first, keep it
- * connected when Android says "no internet", then open this app.
- */
-class MainActivity : Activity() {
-    private lateinit var image: ImageView
-    private lateinit var statusView: TextView
+class MainActivity : ComponentActivity() {
+    private var uiState by mutableStateOf(HndUiState())
+
     private var client: Ne3Client? = null
     private var callback: ConnectivityManager.NetworkCallback? = null
 
-    // Tilt handling. Derived from client.py (cv2 rotates by -angle-90 counter-clockwise =
-    // angle+90 clockwise). If the picture tilts the wrong way, use the two buttons below.
-    @Volatile private var autoRotate = true
-    @Volatile private var sign = 1f
-    @Volatile private var offset = 90f
+    @Volatile private var recorder: VideoRecorder? = null
+    @Volatile private var rotationOffsetDeg = 90f
+    @Volatile private var mirror = false
+    @Volatile private var zoom = 1f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        statusView = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setPadding(24, 24, 24, 24)
-            text = "Starting..."
+        setContent {
+            HndTheme {
+                HndScreen(
+                    state = uiState,
+                    onBack = { finish() },
+                    onRotate = {
+                        rotationOffsetDeg = (rotationOffsetDeg + 90f) % 360f
+                        uiState = uiState.copy(rotationOffsetDeg = rotationOffsetDeg)
+                    },
+                    onMirror = {
+                        mirror = !mirror
+                        uiState = uiState.copy(mirror = mirror)
+                    },
+                    onZoom = {
+                        zoom = when {
+                            zoom < 1.5f -> 2f
+                            zoom < 2.5f -> 3f
+                            else -> 1f
+                        }
+                        uiState = uiState.copy(zoom = zoom)
+                    },
+                    onSnapshot = ::takeSnapshot,
+                    onRecord = ::toggleRecording,
+                )
+            }
         }
-        image = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
-        }
-
-        val rotateBtn = Button(this).apply { text = "Auto-rotate: on" }
-        rotateBtn.setOnClickListener {
-            autoRotate = !autoRotate
-            rotateBtn.text = "Auto-rotate: " + if (autoRotate) "on" else "off"
-        }
-        val signBtn = Button(this).apply { text = "Sign: +" }
-        signBtn.setOnClickListener {
-            sign = -sign
-            signBtn.text = "Sign: " + if (sign > 0) "+" else "-"
-        }
-        val offsetBtn = Button(this).apply { text = "Offset: 90" }
-        offsetBtn.setOnClickListener {
-            offset = (offset + 90f) % 360f
-            offsetBtn.text = "Offset: ${offset.toInt()}"
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(rotateBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(signBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(offsetBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        }
-
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
-            addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(image)
-            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        })
     }
 
     override fun onStart() {
@@ -85,8 +68,11 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        stopRecording(notify = false)
         stopClient()
-        callback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        callback?.let {
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+        }
         callback = null
     }
 
@@ -128,18 +114,119 @@ class MainActivity : Activity() {
         client = null
     }
 
-    private fun setStatus(s: String) = runOnUiThread { statusView.text = s }
+    private fun setStatus(s: String) {
+        runOnUiThread {
+            uiState = uiState.copy(status = s)
+        }
+    }
 
     // Called on the client's worker thread.
     private fun onFrame(jpeg: ByteArray, angle: Float) {
         val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
-        val shown: Bitmap = if (autoRotate) {
-            val m = Matrix().apply { postRotate(sign * angle + offset) }
-            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-        } else bmp
+        val rec = recorder
+        if (rec != null) {
+            rec.addFrame(bmp, angle + rotationOffsetDeg, mirror, zoom)
+        }
         runOnUiThread {
-            image.setImageBitmap(shown)
-            statusView.text = "${bmp.width}x${bmp.height}  tilt ${"%.0f".format(angle)} deg"
+            uiState = uiState.copy(
+                frame = bmp,
+                angleDeg = angle,
+                status = "${bmp.width}x${bmp.height}  tilt ${"%.0f".format(angle)}°",
+            )
         }
     }
+
+    private fun takeSnapshot() {
+        val state = uiState
+        val bmp = state.frame
+        if (bmp == null) {
+            Toast.makeText(this, "No frame yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val rotation = state.angleDeg + state.rotationOffsetDeg
+        val mirrorState = state.mirror
+        val zoomState = state.zoom
+        val appContext = applicationContext
+        val name = "HND_${timestamp()}"
+        Toast.makeText(this, "Saving snapshot…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching {
+                val side = minOf(bmp.width, bmp.height).coerceAtLeast(1)
+                val rendered = FrameRenderer.renderSquareBitmap(
+                    source = bmp,
+                    rotationDeg = rotation,
+                    mirror = mirrorState,
+                    zoom = zoomState,
+                    size = side,
+                )
+                try {
+                    MediaSaver.saveJpeg(appContext, rendered, name)
+                } finally {
+                    rendered.recycle()
+                }
+            }
+            runOnUiThread {
+                result.fold(
+                    onSuccess = {
+                        Toast.makeText(this, "Snapshot saved: $it", Toast.LENGTH_LONG).show()
+                    },
+                    onFailure = {
+                        Toast.makeText(this, "Snapshot failed: ${it.message}", Toast.LENGTH_LONG).show()
+                    },
+                )
+            }
+        }.start()
+    }
+
+    private fun toggleRecording() {
+        if (uiState.recording) {
+            stopRecording(notify = true)
+            return
+        }
+        val rec = VideoRecorder(applicationContext)
+        if (rec.start()) {
+            recorder = rec
+            uiState = uiState.copy(
+                recording = true,
+                recordingStartedAt = SystemClock.elapsedRealtime(),
+            )
+            Toast.makeText(this, "Recording started", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Could not start recorder", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun stopRecording(notify: Boolean) {
+        val rec = recorder ?: return
+        recorder = null
+        uiState = uiState.copy(recording = false, recordingStartedAt = null)
+        val appContext = applicationContext
+        val name = "HND_${timestamp()}"
+        Thread {
+            val file = rec.stop()
+            if (file != null && file.exists() && file.length() > 0) {
+                val result = runCatching { MediaSaver.saveVideo(appContext, file, name) }
+                file.delete()
+                if (notify) {
+                    runOnUiThread {
+                        result.fold(
+                            onSuccess = {
+                                Toast.makeText(this, "Recording saved: $it", Toast.LENGTH_LONG).show()
+                            },
+                            onFailure = {
+                                Toast.makeText(this, "Could not save recording: ${it.message}", Toast.LENGTH_LONG).show()
+                            },
+                        )
+                    }
+                }
+            } else if (notify) {
+                runOnUiThread {
+                    Toast.makeText(this, "Recording failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun timestamp(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 }
