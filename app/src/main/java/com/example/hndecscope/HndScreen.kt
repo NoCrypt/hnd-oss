@@ -68,9 +68,10 @@ enum class HndConnectionState {
 data class HndUiState(
     val frame: Bitmap? = null,
     val angleDeg: Float = 0f,
-    val status: String = "Looking for the camera's WiFi ...",
+    val status: String = "Looking for camera WiFi...",
     val connection: HndConnectionState = HndConnectionState.SEARCHING,
     val rotationOffsetDeg: Float = 90f,
+    val autoRotate: Boolean = true,
     val mirror: Boolean = false,
     val zoom: Float = 1f,
     val recording: Boolean = false,
@@ -108,11 +109,23 @@ fun HndScreen(
                 .padding(innerPadding),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
+                Spacer(modifier = Modifier.weight(1f))
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CameraCircle(
+                        state = state,
+                        modifier = Modifier.fillMaxWidth(0.92f),
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(horizontal = 56.dp),
+                        .height(32.dp)
+                        .padding(horizontal = 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.recording) {
@@ -129,21 +142,9 @@ fun HndScreen(
                             color = colors.onSurfaceVariant,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = 1,
                         )
                     }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CameraCircle(
-                        state = state,
-                        modifier = Modifier.fillMaxWidth(0.92f),
-                    )
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -158,7 +159,8 @@ fun HndScreen(
                 ) {
                     ControlButton(
                         icon = Icons.Filled.Sync,
-                        label = "Rotate ${state.rotationOffsetDeg.roundToInt()}°",
+                        label = if (state.autoRotate) "Auto-rotate On" else "Auto-rotate Off",
+                        active = state.autoRotate,
                         onClick = onRotate,
                     )
                     ControlButton(
@@ -221,7 +223,7 @@ private fun CameraCircle(
     ) {
         if (imageBitmap != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val rotation = state.angleDeg + state.rotationOffsetDeg
+                val rotation = if (state.autoRotate) state.angleDeg + state.rotationOffsetDeg else 0f
                 val side = size.minDimension
                 val baseScale = side / minOf(imageBitmap.width, imageBitmap.height).toFloat() * state.zoom
                 val scaleX = if (state.mirror) -baseScale else baseScale

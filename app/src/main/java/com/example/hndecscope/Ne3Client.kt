@@ -154,7 +154,7 @@ class Ne3Client(
 
         send(ByteArray(0), KEEPALIVE_PORT)
         send(INIT, CMD_PORT)
-        onStatus("Connecting to $CAMERA_IP ...")
+        onStatus("Connecting...")
 
         try {
             while (running) {

@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
     @Volatile private var recorder: VideoRecorder? = null
     @Volatile private var rotationOffsetDeg = 90f
+    @Volatile private var autoRotate = true
     @Volatile private var mirror = false
     @Volatile private var zoom = 1f
 
@@ -55,8 +56,8 @@ class MainActivity : ComponentActivity() {
                         prefs.edit().putBoolean("dark_mode", darkTheme).apply()
                     },
                     onRotate = {
-                        rotationOffsetDeg = (rotationOffsetDeg + 90f) % 360f
-                        uiState = uiState.copy(rotationOffsetDeg = rotationOffsetDeg)
+                        autoRotate = !autoRotate
+                        uiState = uiState.copy(autoRotate = autoRotate)
                     },
                     onMirror = {
                         mirror = !mirror
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
             frame = null,
             angleDeg = 0f,
             connection = HndConnectionState.SEARCHING,
-            status = "Looking for the camera's WiFi ...",
+            status = "Looking for camera WiFi...",
         )
         callback?.let {
             runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
@@ -113,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     if (onCamera) {
                         if (client == null) startClient(network)
                     } else {
-                        handleDisconnected("Connect to the camera's WiFi (hndec-...) in Settings first")
+                        handleDisconnected("Connect to camera WiFi")
                     }
                 }
             }
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
             frame = null,
             angleDeg = 0f,
             connection = HndConnectionState.SEARCHING,
-            status = "Looking for the camera's WiFi ...",
+            status = "Looking for camera WiFi...",
         )
     }
 
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
             frame = null,
             angleDeg = 0f,
             connection = HndConnectionState.SEARCHING,
-            status = "Connecting to camera ...",
+            status = "Connecting...",
         )
         client = Ne3Client(network, ::onFrame, ::setStatus).also { it.start() }
     }
@@ -180,7 +181,8 @@ class MainActivity : ComponentActivity() {
         val bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
         val rec = recorder
         if (rec != null) {
-            rec.addFrame(bmp, angle + rotationOffsetDeg, mirror, zoom)
+            val recRotation = if (autoRotate) angle + rotationOffsetDeg else 0f
+            rec.addFrame(bmp, recRotation, mirror, zoom)
         }
         runOnUiThread {
             uiState = uiState.copy(
@@ -199,7 +201,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "No frame yet", Toast.LENGTH_SHORT).show()
             return
         }
-        val rotation = state.angleDeg + state.rotationOffsetDeg
+        val rotation = if (state.autoRotate) state.angleDeg + state.rotationOffsetDeg else 0f
         val mirrorState = state.mirror
         val zoomState = state.zoom
         val appContext = applicationContext
