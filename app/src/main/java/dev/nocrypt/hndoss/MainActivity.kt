@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -36,14 +37,25 @@ class MainActivity : ComponentActivity() {
     @Volatile private var zoom = 1f
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val prefs = applicationContext.getSharedPreferences("hnd_prefs", MODE_PRIVATE)
+        val systemDark = applicationContext.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        darkTheme = prefs.getBoolean("dark_mode", systemDark)
+        setTheme(if (darkTheme) R.style.Theme_HndOss_Dark else R.style.Theme_HndOss_Light)
 
-        val prefs = getSharedPreferences("hnd_prefs", MODE_PRIVATE)
-        darkTheme = prefs.getBoolean(
-            "dark_mode",
-            resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-                Configuration.UI_MODE_NIGHT_YES,
+        super.onCreate(savedInstanceState)
+        val transparent = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(
+            statusBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(transparent)
+            } else {
+                SystemBarStyle.light(transparent, transparent)
+            },
+            navigationBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(transparent)
+            } else {
+                SystemBarStyle.light(transparent, transparent)
+            },
         )
 
         setContent {

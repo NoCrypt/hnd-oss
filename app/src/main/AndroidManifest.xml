@@ -9,7 +9,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="HND-OSS"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.HndOss">
         <activity
             android:name=".MainActivity"
             android:exported="true"
