@@ -9,6 +9,8 @@
   <img src="https://img.shields.io/badge/Kotlin-2.4.20-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
   <img src="https://img.shields.io/badge/UI-Compose%20Material%203%20Expressive-3A82FF?logo=jetpackcompose&logoColor=white" alt="Compose Material 3 Expressive">
   <img src="https://img.shields.io/badge/package-dev.nocrypt.hndoss-2B65E6" alt="Package">
+  <a href="https://github.com/NoCrypt/hnd-oss/actions/workflows/ci.yml"><img src="https://github.com/NoCrypt/hnd-oss/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/NoCrypt/hnd-oss/releases/latest"><img src="https://img.shields.io/github/v/release/NoCrypt/hnd-oss" alt="Latest release"></a>
 </p>
 
 Android viewer, snapshot, and recorder app for NE3 / HNDEC WiFi otoscope cameras (`hndec-xxxx`).
@@ -21,6 +23,8 @@ Android viewer, snapshot, and recorder app for NE3 / HNDEC WiFi otoscope cameras
 - Animated loading preview with camera-disconnect handling and WiFi settings shortcut
 
 ## Build
+
+Download the latest signed APK from [Releases](https://github.com/NoCrypt/hnd-oss/releases).
 
 Requires Java 17, Android SDK 37.2, and build-tools 37.0.0.
 

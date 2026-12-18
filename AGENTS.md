@@ -43,6 +43,15 @@
   `dynamicDarkColorScheme` (fallbacks below API 31), wrapped in `MaterialExpressiveTheme`.
   Avoid hardcoded accent colors; use `MaterialTheme.colorScheme`.
 
+## Release
+
+- Version is `versionName` in `app/build.gradle.kts` (SemVer `MAJOR.MINOR.PATCH`) and must
+  match the annotated `vX.Y.Z` tag.
+- Add a dated `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md` (Keep a Changelog) first.
+- Pushing a `v*.*.*` tag triggers `.github/workflows/release.yml`, which checks the tag/version,
+  builds with repo `KEYSTORE_*` secrets, verifies the APK signature, and publishes a GitHub
+  Release with APK + SHA-256 using the changelog section as notes.
+
 ## Gotchas
 
 - Camera disconnect/timeout must clear `frame`, set connection `DISCONNECTED`, and finalize
