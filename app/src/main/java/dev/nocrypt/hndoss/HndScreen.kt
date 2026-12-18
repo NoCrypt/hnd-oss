@@ -46,7 +46,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicatorDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -370,7 +370,12 @@ private fun CameraCircle(
 private fun LoadingShapePlaceholder(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val morphs = remember {
-        val polygons = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons.map { it.normalized() }
+        val polygons = listOf(
+            MaterialShapes.Circle,
+            MaterialShapes.Sunny,
+            MaterialShapes.Cookie9Sided,
+            MaterialShapes.Clover4Leaf,
+        ).map { it.normalized() }
         polygons.indices.map { index ->
             Morph(polygons[index], polygons[(index + 1) % polygons.size])
         }
@@ -380,13 +385,14 @@ private fun LoadingShapePlaceholder(modifier: Modifier = Modifier) {
     val globalRotation = remember { Animatable(0f) }
     var currentMorphIndex by remember { mutableIntStateOf(0) }
     var morphTargetAngle by remember { mutableFloatStateOf(0f) }
+    val morphRotationStep = 30f
 
     LaunchedEffect(Unit) {
         launch {
             globalRotation.animateTo(
                 targetValue = 360f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 4666, easing = LinearEasing),
+                    animation = tween(durationMillis = 12000, easing = LinearEasing),
                     repeatMode = RepeatMode.Restart,
                 ),
             )
@@ -394,17 +400,17 @@ private fun LoadingShapePlaceholder(modifier: Modifier = Modifier) {
         val morphSpec = spring<Float>(dampingRatio = 0.6f, stiffness = 200f)
         while (true) {
             val morphJob = async { morphProgress.animateTo(1f, morphSpec) }
-            delay(650)
+            delay(3000)
             morphJob.await()
             currentMorphIndex = (currentMorphIndex + 1) % morphs.size
             morphProgress.snapTo(0f)
-            morphTargetAngle = (morphTargetAngle + 90f) % 360f
+            morphTargetAngle = (morphTargetAngle + morphRotationStep) % 360f
         }
     }
 
     Canvas(modifier = modifier) {
         val progress = morphProgress.value
-        val rotation = progress * 90f + morphTargetAngle + globalRotation.value
+        val rotation = progress * morphRotationStep + morphTargetAngle + globalRotation.value
         morphs[currentMorphIndex].toPath(progress, path)
 
         val side = size.minDimension * 0.94f
