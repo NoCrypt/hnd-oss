@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -138,40 +139,49 @@ fun HndScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(32.dp)
                         .padding(horizontal = 32.dp),
-                    contentAlignment = Alignment.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (state.recording) {
-                        Text(
-                            text = "● REC " + formatDuration(elapsedSeconds),
-                            color = colors.error,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                        )
-                    } else if (state.frame == null) {
-                        Text(
-                            text = state.status,
-                            color = if (state.connection == HndConnectionState.DISCONNECTED) {
-                                colors.primary
-                            } else {
-                                colors.onSurfaceVariant
-                            },
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clickable {
-                                    runCatching {
-                                        context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.recording) {
+                            Text(
+                                text = "● REC " + formatDuration(elapsedSeconds),
+                                color = colors.error,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            )
+                        } else if (state.frame == null) {
+                            Text(
+                                text = state.status,
+                                color = colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (state.frame == null &&
+                        !state.recording &&
+                        state.connection == HndConnectionState.DISCONNECTED
+                    ) {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                            },
+                        ) {
+                            Text("Open WiFi Settings")
+                        }
                     }
                 }
 
@@ -343,8 +353,8 @@ private fun ControlButton(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         FilledIconButton(
             onClick = onClick,
+            shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(54.dp),
-            shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = if (active) colors.tertiary else colors.primary,
                 contentColor = if (active) colors.onTertiary else colors.onPrimary,
