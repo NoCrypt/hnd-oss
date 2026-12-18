@@ -1,4 +1,4 @@
-package com.example.hndecscope.ui.theme
+package dev.nocrypt.hndoss.ui.theme
 
 import android.app.Activity
 import android.content.Context

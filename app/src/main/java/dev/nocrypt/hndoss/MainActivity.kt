@@ -1,4 +1,4 @@
-package com.example.hndecscope
+package dev.nocrypt.hndoss
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -17,7 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.example.hndecscope.ui.theme.HndTheme
+import dev.nocrypt.hndoss.ui.theme.HndTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

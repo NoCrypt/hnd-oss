@@ -1,4 +1,4 @@
-package com.example.hndecscope
+package dev.nocrypt.hndoss
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

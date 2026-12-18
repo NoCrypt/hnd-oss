@@ -1,6 +1,6 @@
 @file:Suppress("DEPRECATION")
 
-package com.example.hndecscope
+package dev.nocrypt.hndoss
 
 import android.content.Context
 import android.graphics.Bitmap

@@ -1,4 +1,4 @@
-package com.example.hndecscope
+package dev.nocrypt.hndoss
 
 import android.content.ContentValues
 import android.content.Context

@@ -14,7 +14,7 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.example.hndecscope"
+    namespace = "dev.nocrypt.hndoss"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -23,7 +23,7 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "com.example.hndecscope"
+        applicationId = "dev.nocrypt.hndoss"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
