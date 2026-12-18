@@ -6,12 +6,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,8 +36,10 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -52,7 +53,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -74,7 +78,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 enum class HndConnectionState {
@@ -289,6 +295,7 @@ private fun CameraCircle(
     state: HndUiState,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     val bitmap = state.frame
     val imageBitmap: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
 
@@ -325,6 +332,36 @@ private fun CameraCircle(
             }
         } else {
             LoadingShapePlaceholder(modifier = Modifier.fillMaxSize())
+            if (state.connection == HndConnectionState.DISCONNECTED) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Filled.VideocamOff,
+                        contentDescription = "Camera disconnected",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(42.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Camera disconnected",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp,
+                    )
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(34.dp),
+                        color = colors.primary,
+                        strokeWidth = 3.dp,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Waiting for camera",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
         }
     }
 }
@@ -339,33 +376,36 @@ private fun LoadingShapePlaceholder(modifier: Modifier = Modifier) {
         }
     }
     val path = remember { Path() }
-    val transition = rememberInfiniteTransition(label = "cameraLoading")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "cameraLoadingRotation",
-    )
-    val morphProgress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 750 * morphs.size, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "cameraLoadingMorph",
-    )
+    val morphProgress = remember { Animatable(0f) }
+    val globalRotation = remember { Animatable(0f) }
+    var currentMorphIndex by remember { mutableIntStateOf(0) }
+    var morphTargetAngle by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            globalRotation.animateTo(
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 4666, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+            )
+        }
+        val morphSpec = spring<Float>(dampingRatio = 0.6f, stiffness = 200f)
+        while (true) {
+            val morphJob = async { morphProgress.animateTo(1f, morphSpec) }
+            delay(650)
+            morphJob.await()
+            currentMorphIndex = (currentMorphIndex + 1) % morphs.size
+            morphProgress.snapTo(0f)
+            morphTargetAngle = (morphTargetAngle + 90f) % 360f
+        }
+    }
 
     Canvas(modifier = modifier) {
-        val total = morphs.size.toFloat()
-        val position = (morphProgress * total).coerceAtMost(total - 0.0001f)
-        val segment = position.toInt().coerceIn(0, morphs.lastIndex)
-        val localProgress = position - segment
-        val eased = FastOutSlowInEasing.transform(localProgress)
-        morphs[segment].toPath(eased, path)
+        val progress = morphProgress.value
+        val rotation = progress * 90f + morphTargetAngle + globalRotation.value
+        morphs[currentMorphIndex].toPath(progress, path)
 
         val side = size.minDimension * 0.94f
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -377,7 +417,7 @@ private fun LoadingShapePlaceholder(modifier: Modifier = Modifier) {
         }) {
             drawPath(
                 path = path,
-                color = colors.primary,
+                color = colors.surfaceVariant,
             )
         }
     }
