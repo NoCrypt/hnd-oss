@@ -333,20 +333,12 @@ private fun CameraCircle(
         } else {
             LoadingShapePlaceholder(modifier = Modifier.fillMaxSize())
             if (state.connection == HndConnectionState.DISCONNECTED) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Filled.VideocamOff,
-                        contentDescription = "Camera disconnected",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(42.dp),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Camera disconnected",
-                        color = colors.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.VideocamOff,
+                    contentDescription = "Camera disconnected",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(42.dp),
+                )
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
